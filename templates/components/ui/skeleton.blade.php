@@ -1,0 +1,1 @@
+<div {{ $attributes->merge(['class'=>'placeholder-glow']) }}><span class="placeholder col-12 rounded" style="height:1rem"></span><span class="placeholder col-8 rounded mt-2" style="height:1rem"></span></div>

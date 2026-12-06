@@ -1,0 +1,1 @@
+@if($errors->any())<div class="alert alert-danger d-flex gap-2" role="alert"><i data-lucide="circle-alert" width="18"></i><div><strong>Please review the highlighted fields.</strong><ul class="mb-0 mt-1">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div></div>@endif

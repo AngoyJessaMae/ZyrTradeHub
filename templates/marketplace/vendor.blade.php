@@ -1,0 +1,4 @@
+@extends('layouts.marketplace')
+@section('content')
+<main class="py-5"><div class="container"><div class="vendor-hero zyr-card p-4 p-lg-5 mb-5"><div class="zyr-eyebrow">Approved marketplace vendor</div><h1 class="display-6 fw-bold mt-2">{{ $vendor->business_name }}</h1><p class="text-muted mb-0">{{ $vendor->description ?: 'A verified ZyrTradeHub marketplace partner.' }}</p></div><div class="d-flex justify-content-between align-items-center mb-4"><h2 class="h4 fw-bold mb-0">Published products</h2><span class="text-muted small">{{ $products->total() }} products</span></div><div class="row g-4">@forelse($products as $product)<div class="col-12 col-sm-6 col-lg-4"><x-ui.product-card :product="$product" /></div>@empty<div class="col-12"><x-ui.empty title="No published products" /></div>@endforelse</div><x-ui.pagination :items="$products" /></div></main>
+@endsection

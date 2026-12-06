@@ -1,0 +1,2 @@
+@props(['label','value','icon'=>'activity','trend'=>null])
+<div {{ $attributes->merge(['class'=>'zyr-card metric-card h-100']) }}><div class="d-flex justify-content-between align-items-start"><span class="text-muted small fw-semibold">{{ $label }}</span><span class="zyr-category-icon"><i data-lucide="{{ $icon }}" width="19"></i></span></div><div class="metric-value mt-3">{{ $value }}</div>@if($trend)<small class="text-success"><i data-lucide="trending-up" width="13"></i> {{ $trend }}</small>@endif</div>

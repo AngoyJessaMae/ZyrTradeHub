@@ -1,0 +1,2 @@
+@props(['type'=>'button','variant'=>'primary','href'=>null,'icon'=>null])
+@if($href)<a href="{{ $href }}" {{ $attributes->merge(['class'=>"btn btn-$variant d-inline-flex align-items-center gap-2"]) }}>@if($icon)<i data-lucide="{{ $icon }}" width="16"></i>@endif{{ $slot }}</a>@else<button type="{{ $type }}" {{ $attributes->merge(['class'=>"btn btn-$variant d-inline-flex align-items-center gap-2"]) }}>@if($icon)<i data-lucide="{{ $icon }}" width="16"></i>@endif{{ $slot }}</button>@endif
