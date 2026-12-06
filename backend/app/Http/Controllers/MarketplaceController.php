@@ -126,7 +126,7 @@ class MarketplaceController extends Controller
 
         return [
             'id' => $product->id, 'slug' => $product->slug, 'name' => $product->name, 'sku' => $product->sku,
-            'description' => $product->description, 'price' => (string) $product->price,
+            'description' => str_starts_with(strtolower(trim((string) $product->description)), 'fictional demonstration product') ? null : $product->description, 'price' => (string) $product->price,
             'minimum_order_quantity' => $product->minimum_order_quantity, 'unit' => $product->unit?->abbreviation,
             'category' => $product->category?->name, 'vendor' => ['name' => $product->vendor?->business_name, 'slug' => $product->vendor?->slug],
             'image_url' => $image ? Storage::disk('public')->url($image->path) : null,

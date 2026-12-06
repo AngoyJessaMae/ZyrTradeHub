@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\{FulfillmentStatus, OrderStatus, PaymentStatus, StockMovementType, ProductStatus, VendorStatus};
 use App\Models\{Address, CheckoutIdempotency, CustomerProfile, Inventory, Order, OrderAddress, OrderItem, OrderStatusHistory, Payment, Product, StockMovement, User, VendorOrder, VendorPaymentMethod};
+use App\Notifications\MarketplaceNotification;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,8 @@ class CheckoutService
                 $method = VendorPaymentMethod::find($selection['payment_method_id']);
                 Payment::create(['vendor_order_id' => $vendorOrder->id, 'vendor_payment_method_id' => $method->id, 'method_type' => $method->type->value, 'provider' => $method->provider, 'status' => PaymentStatus::Pending->value, 'amount' => $vendorQuote['total'], 'payment_account_snapshot' => ['type' => $method->type->value, 'provider' => $method->provider, 'customer_instructions' => $method->customer_instructions, 'account_name' => $method->account_name, 'account_last4' => $method->account_last4]]);
                 OrderStatusHistory::create(['vendor_order_id' => $vendorOrder->id, 'changed_by' => $user->id, 'status' => OrderStatus::Pending->value, 'notes' => 'Order created at checkout.']);
+                $vendorUser = $products->firstWhere('vendor_id', $vendorQuote['vendor_id'])?->vendor?->user;
+                $vendorUser?->notify(new MarketplaceNotification('vendor_order.created', 'A new vendor order was placed.', '/vendor/payments', ['order_id' => $order->id, 'vendor_order_id' => $vendorOrder->id]));
                 $vendorSummaries[] = ['vendor_id' => $vendorQuote['vendor_id'], 'vendor_name' => $vendorQuote['vendor_name'], 'vendor_order_number' => $vendorOrder->vendor_order_number, 'subtotal' => $vendorQuote['subtotal'], 'shipping_fee' => $vendorQuote['shipping_fee'], 'total' => $vendorQuote['total']];
             }
             OrderStatusHistory::create(['order_id' => $order->id, 'changed_by' => $user->id, 'status' => OrderStatus::Pending->value, 'notes' => 'Order created at checkout.']);
@@ -106,7 +109,7 @@ class CheckoutService
             $payment = $product->vendor->paymentMethods->firstWhere('id', (int) $selection['payment_method_id']);
             if (! $payment || ! $payment->is_active) $this->fail('Unsupported payment method for '.$product->vendor->business_name.'.');
             $lineCents = $this->cents($product->price) * $quantity; $subtotalCents += $lineCents;
-            $groups[$vendorId] ??= ['vendor_id' => $vendorId, 'vendor_name' => $product->vendor->business_name, 'items' => [], 'subtotal_cents' => 0, 'shipping_fee_cents' => $selection['fulfillment_method'] === 'delivery' ? $this->cents($settings?->flat_shipping_fee ?? 0) : 0, 'carrier' => $settings?->carrier_name, 'processing_days' => $settings?->processing_days, 'estimated_delivery_days' => $settings?->estimated_delivery_days, 'pickup_instructions' => $settings?->pickup_instructions, 'fulfillment_methods' => $methods, 'payment_methods' => $product->vendor->paymentMethods->where('is_active', true)->map(fn ($method) => ['id' => $method->id, 'type' => $method->type->value, 'provider' => $method->provider, 'customer_instructions' => $method->customer_instructions])->values()->all()];
+            $groups[$vendorId] ??= ['vendor_id' => $vendorId, 'vendor_name' => $product->vendor->business_name, 'items' => [], 'subtotal_cents' => 0, 'shipping_fee_cents' => $selection['fulfillment_method'] === 'delivery' ? $this->cents($settings?->flat_shipping_fee ?? 0) : 0, 'carrier' => $settings?->carrier_name, 'processing_days' => $settings?->processing_days, 'estimated_delivery_days' => $settings?->estimated_delivery_days, 'pickup_instructions' => $settings?->pickup_instructions, 'fulfillment_methods' => $methods, 'payment_methods' => $product->vendor->paymentMethods->where('is_active', true)->map(fn ($method) => ['id' => $method->id, 'type' => $method->type->value, 'provider' => $method->display_provider, 'customer_instructions' => $method->customer_instructions])->values()->all()];
             $groups[$vendorId]['subtotal_cents'] += $lineCents; $groups[$vendorId]['items'][] = ['product_id' => $product->id, 'name' => $product->name, 'quantity' => $quantity, 'price' => (string) $product->price, 'line_total' => number_format($lineCents / 100, 2, '.', '')];
         }
         foreach ($groups as &$group) { $shippingCents += $group['shipping_fee_cents']; $group['subtotal'] = number_format($group['subtotal_cents'] / 100, 2, '.', ''); $group['shipping_fee'] = number_format($group['shipping_fee_cents'] / 100, 2, '.', ''); $group['total'] = number_format(($group['subtotal_cents'] + $group['shipping_fee_cents']) / 100, 2, '.', ''); unset($group['subtotal_cents'], $group['shipping_fee_cents']); }

@@ -50,6 +50,7 @@ class PhaseNineManualPaymentsTest extends TestCase
         $this->actingAs($otherCustomer)->get(route('payments.show', $payment))->assertForbidden();
         $this->actingAs($customer)->post(route('payments.proof.store', $payment), ['proof' => UploadedFile::fake()->create('proof.exe', 10, 'application/octet-stream')])->assertSessionHasErrors('proof');
         $response = $this->actingAs($customer)->postJson(route('payments.proof.store', $payment), ['proof' => $this->proof(), 'reference_number' => 'REF-001'])->assertCreated();
+        $this->assertSame(1, $vendorUser->notifications()->where('data->kind', 'payment.proof.submitted')->count());
         $this->assertDatabaseHas('payment_submissions', ['id' => $response->json('submission_id'), 'reference_number' => 'REF-001', 'status' => 'pending']);
         $submission = \App\Models\PaymentSubmission::findOrFail($response->json('submission_id'));
         $this->assertStringStartsWith('payment-proofs/', $submission->proof_path);
@@ -73,9 +74,11 @@ class PhaseNineManualPaymentsTest extends TestCase
         [$customer, , $vendorUser, , $orderResponse, $payment] = $this->setupOrder();
         $submission = $this->actingAs($customer)->postJson(route('payments.proof.store', $payment), ['proof' => $this->proof()])->json('submission_id');
         $this->actingAs($vendorUser)->postJson(route('vendor.payments.review', $submission), ['approve' => true])->assertOk();
+        $this->assertSame(1, $customer->notifications()->where('data->kind', 'payment_proof_review')->count());
         $this->actingAs($vendorUser)->postJson(route('vendor.payments.review', $submission), ['approve' => true])->assertStatus(409);
         $vendorOrder = \App\Models\VendorOrder::firstOrFail();
         $this->actingAs($vendorUser)->postJson(route('vendor.orders.processing', $vendorOrder))->assertOk();
+        $this->assertSame(1, $customer->notifications()->where('data->kind', 'order.status_changed')->count());
         $this->assertDatabaseHas('payments', ['id' => $payment->id, 'status' => PaymentStatus::Verified->value]);
         $this->assertDatabaseHas('vendor_orders', ['id' => $vendorOrder->id, 'status' => OrderStatus::Processing->value]);
     }

@@ -1,1 +1,30 @@
-@extends('layouts.app') @section('content')<div class="row g-4"><div class="col-lg-6"><div class="card border-0 shadow-sm rounded-4"><div class="card-body p-4"><h2 class="h5">Profile details</h2><form method="POST" action="{{ route('profile.update') }}">@csrf @method('PUT')<label class="form-label mt-3">Name</label><input class="form-control" name="name" value="{{ old('name',$user->name) }}" required><label class="form-label mt-3">Email</label><input class="form-control" type="email" name="email" value="{{ old('email',$user->email) }}" required><label class="form-label mt-3">Phone</label><input class="form-control" name="phone" value="{{ old('phone',$user->phone) }}"><button class="btn btn-primary mt-4">Save profile</button></form></div></div></div><div class="col-lg-6"><div class="card border-0 shadow-sm rounded-4"><div class="card-body p-4"><h2 class="h5">Change password</h2><form method="POST" action="{{ route('profile.password') }}">@csrf @method('PUT')<label class="form-label mt-3">Current password</label><input class="form-control" type="password" name="current_password" required><label class="form-label mt-3">New password</label><input class="form-control" type="password" name="password" required><label class="form-label mt-3">Confirm new password</label><input class="form-control" type="password" name="password_confirmation" required><button class="btn btn-primary mt-4">Change password</button></form></div></div></div></div>@endsection
+@extends('layouts.app')
+@section('content')
+<header class="mb-4"><div class="zyr-eyebrow">Account settings</div><h1 class="h2 fw-bold mt-2">Your profile</h1></header>
+<div class="row g-4">
+    <div class="col-12 col-lg-6">
+        <section class="zyr-card p-4 h-100">
+            <h2 class="h5 fw-bold">Profile details</h2>
+            <form method="POST" action="{{ route('profile.update') }}" class="mt-3">
+                @csrf @method('PUT')
+                <x-ui.field name="name" label="Name" :value="$user->name" autocomplete="name" required />
+                <x-ui.field name="email" label="Email address" type="email" :value="$user->email" autocomplete="email" required />
+                <x-ui.field name="phone" label="Phone" type="tel" :value="$user->phone" autocomplete="tel" />
+                <button class="btn btn-primary" type="submit"><i data-lucide="save" width="17" aria-hidden="true"></i> Save profile</button>
+            </form>
+        </section>
+    </div>
+    <div class="col-12 col-lg-6">
+        <section class="zyr-card p-4 h-100">
+            <h2 class="h5 fw-bold">Change password</h2>
+            <form method="POST" action="{{ route('profile.password') }}" class="mt-3">
+                @csrf @method('PUT')
+                <x-ui.field name="current_password" label="Current password" type="password" autocomplete="current-password" required />
+                <x-ui.field name="password" label="New password" type="password" autocomplete="new-password" minlength="8" required />
+                <x-ui.field name="password_confirmation" label="Confirm new password" type="password" autocomplete="new-password" minlength="8" required />
+                <button class="btn btn-outline-primary" type="submit"><i data-lucide="key-round" width="17" aria-hidden="true"></i> Change password</button>
+            </form>
+        </section>
+    </div>
+</div>
+@endsection

@@ -1,1 +1,18 @@
-@extends('layouts.app') @section('content')<div class="row justify-content-center"><div class="col-md-6"><div class="card border-0 shadow-sm rounded-4"><div class="card-body p-4"><h1 class="h4">Reset your password</h1><p class="text-muted">We will email a reset link using the configured mailer.</p><form method="POST" action="{{ route('password.email') }}">@csrf<input class="form-control mb-3" type="email" name="email" placeholder="Email address" required><button class="btn btn-primary">Send reset link</button></form></div></div></div></div>@endsection
+@extends('layouts.app')
+@section('content')
+<div class="row justify-content-center">
+    <div class="col-12 col-sm-10 col-md-7 col-lg-5">
+        <section class="zyr-card p-4 p-md-5">
+            <div class="zyr-eyebrow mb-2">Account access</div>
+            <h1 class="h3 fw-bold">Reset your password</h1>
+            <p class="text-muted">Enter your account email to request reset instructions.</p>
+            <form method="POST" action="{{ route('password.email') }}" class="mt-4">
+                @csrf
+                <x-ui.field name="email" label="Email address" type="email" autocomplete="email" required />
+                <button class="btn btn-primary w-100" type="submit"><i data-lucide="mail" width="17" aria-hidden="true"></i> Send reset instructions</button>
+            </form>
+            <a class="small d-inline-block mt-3" href="{{ route('login') }}">Back to sign in</a>
+        </section>
+    </div>
+</div>
+@endsection

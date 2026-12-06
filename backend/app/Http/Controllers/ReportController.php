@@ -2,23 +2,21 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\ReportService;
+use App\Services\{AuditService,ReportService};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Log;
 use Barryvdh\DomPDF\Facade\Pdf;
-use App\Models\AuditLog;
 use App\Enums\StockMovementType;
 use Illuminate\Validation\Rule;
 
 class ReportController extends Controller
 {
-    public function __construct(private readonly ReportService $reports) {}
+    public function __construct(private readonly ReportService $reports, private readonly AuditService $audit) {}
     public function vendorPage() { Gate::authorize('vendor-report', [auth()->user()->vendorProfile?->id]); return view('reports.index', ['admin'=>false,'types'=>ReportService::VENDOR_TYPES]); }
     public function adminPage() { Gate::authorize('admin-report'); return view('reports.index', ['admin'=>true,'types'=>ReportService::ADMIN_TYPES]); }
     public function data(Request $request, string $type) { [$user,$vendorId,$filters]=$this->scope($request,$type); return response()->json($this->reports->preview($user,$type,$vendorId,$filters)); }
-    public function csv(Request $request, string $type) { [$user,$vendorId,$filters]=$this->scope($request,$type); $this->audit($user,'csv',$type,$filters); return response()->streamDownload(function() use($user,$type,$vendorId,$filters){ foreach($this->reports->csv($user,$type,$vendorId,$filters) as $line) echo $line; }, $type.'-'.now()->format('YmdHis').'.csv', ['Content-Type'=>'text/csv; charset=UTF-8']); }
-    public function pdf(Request $request, string $type) { [$user,$vendorId,$filters]=$this->scope($request,$type); $this->audit($user,'pdf',$type,$filters); $report=$this->reports->report($user,$type,$vendorId,$filters); return Pdf::loadView('reports.pdf',$report)->setPaper('a4','landscape')->download($type.'-'.now()->format('YmdHis').'.pdf'); }
+    public function csv(Request $request, string $type) { [$user,$vendorId,$filters]=$this->scope($request,$type); $this->audit->record($user,'report.export.csv',null,'success',['report_type'=>$type,'filters'=>array_intersect_key($filters,array_flip(['from','to','status','period']))]); return response()->streamDownload(function() use($user,$type,$vendorId,$filters){ foreach($this->reports->csv($user,$type,$vendorId,$filters) as $line) echo $line; }, $type.'-'.now()->format('YmdHis').'.csv', ['Content-Type'=>'text/csv; charset=UTF-8']); }
+    public function pdf(Request $request, string $type) { [$user,$vendorId,$filters]=$this->scope($request,$type); $this->audit->record($user,'report.export.pdf',null,'success',['report_type'=>$type,'filters'=>array_intersect_key($filters,array_flip(['from','to','status','period']))]); $report=$this->reports->report($user,$type,$vendorId,$filters); return Pdf::loadView('reports.pdf',$report)->setPaper('a4','landscape')->download($type.'-'.now()->format('YmdHis').'.pdf'); }
     private function scope(Request $request,string $type): array
     {
         $user=$request->user();
@@ -30,6 +28,7 @@ class ReportController extends Controller
             $type==='stock_movements'=>array_map(fn($status)=>$status->value,StockMovementType::cases()),
             str_contains($type,'inventory')=>['in_stock','low_stock','out_of_stock'],
             str_contains($type,'payment')=>['pending','submitted','verified','failed','partially_refunded','refunded'],
+            in_array($type,['sales_summary','daily_sales','monthly_sales','marketplace_sales'],true)=>['completed'],
             default=>['pending','confirmed','processing','completed','cancelled','refunded'],
         };
         $data=$request->validate([
@@ -42,5 +41,4 @@ class ReportController extends Controller
         ]);
         return [$user,$vendorId,$data];
     }
-    private function audit($user,string $format,string $type,array $filters): void { AuditLog::create(['user_id'=>$user->id,'action'=>'report.export.'.$format,'auditable_type'=>self::class,'auditable_id'=>null,'new_values'=>['report_type'=>$type,'filters'=>array_intersect_key($filters,array_flip(['from','to','status','period']))],'ip_address'=>request()->ip(),'user_agent'=>substr((string)request()->userAgent(),0,255),'created_at'=>now()]); }
 }

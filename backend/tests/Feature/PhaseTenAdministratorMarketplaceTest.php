@@ -35,6 +35,7 @@ class PhaseTenAdministratorMarketplaceTest extends TestCase
         $this->actingAs($vendorUser)->get(route('admin.orders.index'))->assertForbidden();
         $this->actingAs($admin)->postJson(route('admin.vendors.approve', $vendor))->assertOk();
         $this->assertDatabaseHas('vendor_profiles', ['id' => $vendor->id, 'status' => 'approved']);
+        $this->assertSame(1, $vendorUser->notifications()->where('data->kind', 'vendor.application.approved')->count());
         $this->actingAs($admin)->postJson(route('admin.vendors.suspend', $vendor), ['reason' => 'Policy review'])->assertOk();
         $this->assertDatabaseHas('vendor_profiles', ['id' => $vendor->id, 'status' => 'suspended', 'suspension_reason' => 'Policy review']);
         $this->actingAs($admin)->postJson(route('admin.vendors.reactivate', $vendor))->assertOk();
@@ -50,6 +51,7 @@ class PhaseTenAdministratorMarketplaceTest extends TestCase
         $this->actingAs($admin)->postJson(route('admin.vendors.reject', $vendor), [])->assertStatus(422)->assertJsonValidationErrors('reason');
         $this->actingAs($admin)->postJson(route('admin.vendors.reject', $vendor), ['reason' => 'Incomplete business information'])->assertOk();
         $this->assertDatabaseHas('vendor_profiles', ['id' => $vendor->id, 'status' => 'suspended', 'application_review_reason' => 'Incomplete business information']);
+        $this->assertSame(1, $vendor->user->notifications()->where('data->kind', 'vendor.application.rejected')->count());
         $this->assertDatabaseHas('audit_logs', ['action' => 'vendor.rejected']);
     }
 

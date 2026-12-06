@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Enums\{OrderStatus, PaymentMethodType, PaymentStatus, PaymentSubmissionStatus, RefundStatus};
-use App\Models\{Notification, Order, Payment, PaymentSubmission, Refund, User, VendorOrder};
+use App\Models\{Order, Payment, PaymentSubmission, Refund, User, VendorOrder};
+use App\Notifications\MarketplaceNotification;
+use App\Services\AuditService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -14,13 +16,15 @@ class ManualPaymentService
 {
     public const MAX_PROOF_BYTES = 5242880;
 
+    public function __construct(private readonly AuditService $audit) {}
+
     public function submitProof(User $customer, Payment $payment, UploadedFile $proof, ?string $referenceNumber): PaymentSubmission
     {
         $this->assertCustomerOwnsPayment($customer, $payment);
         $this->validateProofContent($proof);
 
         $submission = DB::transaction(function () use ($customer, $payment, $proof, $referenceNumber) {
-            $locked = Payment::query()->with('vendorOrder.order.customer.user')->lockForUpdate()->findOrFail($payment->id);
+            $locked = Payment::query()->with('vendorOrder.vendor.user', 'vendorOrder.order.customer.user')->lockForUpdate()->findOrFail($payment->id);
             if (in_array($locked->status, [PaymentStatus::Verified, PaymentStatus::Refunded], true)) {
                 $this->fail('This payment can no longer receive proof.', 422);
             }
@@ -43,6 +47,8 @@ class ManualPaymentService
             if ($locked->status !== PaymentStatus::Submitted) {
                 $locked->update(['status' => PaymentStatus::Submitted->value]);
             }
+            $this->audit->record($customer, 'payment.proof.submitted', $submission, 'success', ['payment_id' => $locked->id, 'status' => PaymentSubmissionStatus::Pending->value]);
+            $locked->vendorOrder?->vendor?->user?->notify(new MarketplaceNotification('payment.proof.submitted', 'A customer submitted payment proof for an order.', '/vendor/payments', ['payment_id' => $locked->id, 'submission_id' => $submission->id]));
             return $submission;
         }, 3);
 
@@ -67,6 +73,7 @@ class ManualPaymentService
                 $payment->update(['status' => PaymentStatus::Pending->value, 'failure_reason' => $notes]);
             }
             $this->syncOrderPaymentState($payment);
+            $this->audit->record($vendorUser, $approve ? 'payment.proof.verified' : 'payment.proof.rejected', $locked, 'success', ['payment_id' => $payment->id, 'status' => $locked->status->value]);
             $customer = $payment->vendorOrder->order->customer?->user;
             return $locked;
         }, 3);
@@ -84,12 +91,13 @@ class ManualPaymentService
             $this->fail('Only cash on delivery or cash upon pickup payments can be collected.', 422);
         }
         $payment = DB::transaction(function () use ($vendorUser, $payment, $notes) {
-            $locked = Payment::query()->lockForUpdate()->findOrFail($payment->id);
+            $locked = Payment::query()->with('vendorOrder.order.customer.user')->lockForUpdate()->findOrFail($payment->id);
             if (in_array($locked->status, [PaymentStatus::Verified, PaymentStatus::Refunded], true)) {
                 $this->fail('This payment has already been collected or closed.', 409);
             }
             $locked->update(['status' => PaymentStatus::Verified->value, 'verified_at' => now(), 'collected_at' => now(), 'collected_by' => $vendorUser->id, 'collection_notes' => $notes]);
             $this->syncOrderPaymentState($locked->fresh('vendorOrder.order'));
+            $this->audit->record($vendorUser, 'payment.cash_collected', $locked, 'success', ['status' => PaymentStatus::Verified->value]);
             return $locked;
         }, 3);
         return $payment->fresh('vendorOrder.order');
@@ -98,8 +106,8 @@ class ManualPaymentService
     public function advanceToProcessing(User $vendorUser, VendorOrder $vendorOrder): VendorOrder
     {
         $this->assertVendorOwnsVendorOrder($vendorUser, $vendorOrder);
-        return DB::transaction(function () use ($vendorOrder) {
-            $locked = VendorOrder::query()->with('payment')->lockForUpdate()->findOrFail($vendorOrder->id);
+        return DB::transaction(function () use ($vendorUser, $vendorOrder) {
+            $locked = VendorOrder::query()->with('payment', 'order.customer.user')->lockForUpdate()->findOrFail($vendorOrder->id);
             if ($locked->payment?->status !== PaymentStatus::Verified) {
                 $this->fail('Payment must be verified or collected before processing can begin.', 422);
             }
@@ -107,6 +115,8 @@ class ManualPaymentService
                 $this->fail('This vendor order cannot be moved to processing from its current state.', 409);
             }
             $locked->update(['status' => OrderStatus::Processing->value]);
+            $this->audit->record($vendorUser, 'order.status_changed', $locked, 'success', ['status' => OrderStatus::Processing->value]);
+            $locked->order?->customer?->user?->notify(new MarketplaceNotification('order.status_changed', 'Your order is now processing.', '/orders/'.$locked->order_id.'/success', ['order_id' => $locked->order_id, 'vendor_order_id' => $locked->id, 'status' => OrderStatus::Processing->value]));
             return $locked;
         }, 3);
     }
@@ -115,7 +125,7 @@ class ManualPaymentService
     {
         $this->assertVendorOwnsPayment($vendorUser, $payment);
         $result = DB::transaction(function () use ($vendorUser, $payment, $idempotencyKey, $reason, $providerReference) {
-            $locked = Payment::query()->with('vendorOrder')->lockForUpdate()->findOrFail($payment->id);
+            $locked = Payment::query()->with('vendorOrder.order.customer.user')->lockForUpdate()->findOrFail($payment->id);
             if ($locked->status !== PaymentStatus::Verified || $locked->vendorOrder?->status !== OrderStatus::Cancelled) {
                 $this->fail('Only verified payments for cancelled vendor orders are eligible for manual refund resolution.', 422);
             }
@@ -126,6 +136,8 @@ class ManualPaymentService
             $refund = Refund::create(['payment_id' => $locked->id, 'resolved_by' => $vendorUser->id, 'idempotency_key' => $idempotencyKey, 'amount' => number_format($remaining, 2, '.', ''), 'status' => RefundStatus::Resolved->value, 'reason' => $reason, 'provider_reference' => $providerReference, 'resolved_at' => now()]);
             $newRefunded = (float) $locked->refunded_amount + $remaining;
             $locked->update(['refunded_amount' => number_format($newRefunded, 2, '.', ''), 'status' => PaymentStatus::Refunded->value, 'refunded_at' => now()]);
+            $this->audit->record($vendorUser, 'payment.refund_resolved', $refund, 'success', ['payment_id' => $locked->id, 'amount' => number_format($remaining, 2, '.', ''), 'status' => RefundStatus::Resolved->value]);
+            $locked->vendorOrder?->order?->customer?->user?->notify(new MarketplaceNotification('payment.refund_resolved', 'A manual refund resolution was recorded for your order.', '/payments/'.$locked->id, ['payment_id' => $locked->id, 'refund_id' => $refund->id]));
             return $refund;
         }, 3);
         return $result->load('payment.vendorOrder');
@@ -136,9 +148,14 @@ class ManualPaymentService
         $vendorOrder = $payment->vendorOrder()->lockForUpdate()->firstOrFail();
         $vendorOrder->update(['payment_status' => $payment->status->value]);
         $order = $vendorOrder->order()->lockForUpdate()->firstOrFail();
+        $previousStatus = $order->status;
         $statuses = $order->vendorOrders()->pluck('payment_status');
         $parentStatus = $statuses->every(fn ($status) => $status === PaymentStatus::Verified->value) ? PaymentStatus::Verified->value : ($statuses->contains(PaymentStatus::Submitted->value) ? PaymentStatus::Submitted->value : PaymentStatus::Pending->value);
-        $order->update(['payment_status' => $parentStatus, 'status' => $parentStatus === PaymentStatus::Verified->value && $order->status === OrderStatus::Pending ? OrderStatus::Confirmed->value : $order->status]);
+        $newStatus = $parentStatus === PaymentStatus::Verified->value && $previousStatus === OrderStatus::Pending ? OrderStatus::Confirmed : $previousStatus;
+        $order->update(['payment_status' => $parentStatus, 'status' => $newStatus->value]);
+        if ($newStatus !== $previousStatus) {
+            $order->customer?->user?->notify(new MarketplaceNotification('order.status_changed', 'Your order is now confirmed.', '/orders/'.$order->id.'/success', ['order_id' => $order->id, 'status' => $newStatus->value]));
+        }
     }
 
     private function validateProofContent(UploadedFile $file): void

@@ -59,12 +59,15 @@ class PhaseEightCheckoutTest extends TestCase
         $payload = $this->checkoutPayload($customer, [$product], [$payment]);
         $response = $this->actingAs($customer)->postJson(route('checkout.store'), $payload)->assertCreated()->assertJsonPath('grand_total', '301.00');
         $this->assertDatabaseCount('orders', 1); $this->assertDatabaseCount('vendor_orders', 1); $this->assertDatabaseCount('payments', 1); $this->assertDatabaseHas('inventories', ['product_id' => $product->id, 'quantity' => 8]); $this->assertDatabaseHas('stock_movements', ['inventory_id' => $product->inventory->id, 'quantity_delta' => -2]); $this->actingAs($customer)->getJson(route('cart.show'))->assertJsonPath('item_count', 0); $this->get(route('checkout.success', $response->json('order_id')))->assertOk()->assertSee($response->json('order_number'));
+        $this->assertSame(1, $vendor->user->notifications()->where('data->kind', 'vendor_order.created')->count());
     }
 
     public function test_multi_vendor_checkout_creates_one_parent_and_two_vendor_orders(): void
     {
         [$customer, $first, $firstPayment, $second, $secondPayment, $category, $unit] = $this->setupCheckout(); $one = $this->product($first, $category, $unit, 'First Item', 10, 1, 100); $two = $this->product($second, $category, $unit, 'Second Item', 10, 1, 200); $this->addToCart($customer, $one, 2); $this->addToCart($customer, $two, 1);
         $payload = $this->checkoutPayload($customer, [$one, $two], [$firstPayment, $secondPayment]); $this->actingAs($customer)->postJson(route('checkout.store'), $payload)->assertCreated()->assertJsonPath('grand_total', '500.00'); $this->assertDatabaseCount('orders', 1); $this->assertDatabaseCount('vendor_orders', 2); $this->assertDatabaseCount('payments', 2); $this->assertDatabaseCount('order_items', 2);
+        $this->assertSame(1, $first->user->notifications()->where('data->kind', 'vendor_order.created')->count());
+        $this->assertSame(1, $second->user->notifications()->where('data->kind', 'vendor_order.created')->count());
     }
 
     public function test_checkout_rejects_stock_moq_price_and_unsupported_selection(): void

@@ -29,9 +29,9 @@ class DatabaseSeeder extends Seeder
         $user(['name' => 'ZyrTradeHub Administrator', 'email' => 'admin@zyrtradehub.test', 'password' => 'Admin123!Zyr'], $roles['administrator']);
 
         $vendors = [
-            ['name'=>'Mabini Tools Supply','email'=>'mabini.vendor@zyrtradehub.test','slug'=>'mabini-tools','status'=>VendorStatus::Approved->value,'description'=>'Fictional tools and workshop supplies.'],
-            ['name'=>'Luna Home Goods','email'=>'luna.vendor@zyrtradehub.test','slug'=>'luna-home','status'=>VendorStatus::Pending->value,'description'=>'Fictional home and lifestyle goods.'],
-            ['name'=>'Harbor Office Depot','email'=>'harbor.vendor@zyrtradehub.test','slug'=>'harbor-office','status'=>VendorStatus::Suspended->value,'description'=>'Fictional office and school supplies.'],
+            ['name'=>'Mabini Tools Supply','email'=>'mabini.vendor@zyrtradehub.test','slug'=>'mabini-tools','status'=>VendorStatus::Approved->value,'description'=>'Tools and workshop supplies for maintenance, repair, and construction.'],
+            ['name'=>'Luna Home Goods','email'=>'luna.vendor@zyrtradehub.test','slug'=>'luna-home','status'=>VendorStatus::Pending->value,'description'=>'Home organization, lighting, and lifestyle goods.'],
+            ['name'=>'Harbor Office Depot','email'=>'harbor.vendor@zyrtradehub.test','slug'=>'harbor-office','status'=>VendorStatus::Suspended->value,'description'=>'Office and school supplies for everyday work.'],
         ];
 
         $vendorProfiles = [];
@@ -42,8 +42,8 @@ class DatabaseSeeder extends Seeder
                 'approved_at'=>$vendor['status'] === VendorStatus::Approved->value ? now() : null,
             ]);
             $vendorProfiles[$vendor['slug']] = $profile;
-            VendorFulfillmentSetting::firstOrCreate(['vendor_id'=>$profile->id], ['carrier_name'=>'Fictional Express','flat_shipping_fee'=>85,'processing_days'=>3,'estimated_delivery_days'=>7,'supported_regions'=>['NCR','Luzon'],'fulfillment_methods'=>['delivery','pickup'],'pickup_instructions'=>'Pickup is available at the vendor demo warehouse.','is_active'=>true]);
-            VendorPaymentMethod::firstOrCreate(['vendor_id'=>$profile->id,'provider'=>'FictionalPay'], ['type'=>'e_wallet','account_name'=>$vendor['name'],'account_last4'=>'4242','is_default'=>true,'is_active'=>true]);
+            VendorFulfillmentSetting::firstOrCreate(['vendor_id'=>$profile->id], ['carrier_name'=>'Local delivery','flat_shipping_fee'=>85,'processing_days'=>3,'estimated_delivery_days'=>7,'supported_regions'=>['NCR','Luzon'],'fulfillment_methods'=>['delivery','pickup'],'pickup_instructions'=>'Contact the vendor to coordinate pickup after order confirmation.','is_active'=>true]);
+            VendorPaymentMethod::firstOrCreate(['vendor_id'=>$profile->id,'provider'=>'Manual e-wallet transfer'], ['type'=>'e_wallet','account_name'=>$vendor['name'],'account_last4'=>'4242','is_default'=>true,'is_active'=>true]);
         }
 
         $customerData = [
@@ -54,7 +54,7 @@ class DatabaseSeeder extends Seeder
         foreach ($customerData as $customer) {
             $customerUser = $user(['name'=>$customer['name'],'email'=>$customer['email'],'password'=>'Customer123!Zyr'], $roles['customer']);
             $profile = CustomerProfile::firstOrCreate(['user_id'=>$customerUser->id], ['customer_number'=>$customer['number']]);
-            Address::firstOrCreate(['user_id'=>$customerUser->id,'label'=>'Primary'], ['type'=>'shipping','recipient_name'=>$customer['name'],'phone'=>'09170000000','line1'=>'100 Demo Street','city'=>'Makati','province'=>'Metro Manila','postal_code'=>'1200','country_code'=>'PH','is_default'=>true]);
+            Address::firstOrCreate(['user_id'=>$customerUser->id,'label'=>'Primary'], ['type'=>'shipping','recipient_name'=>$customer['name'],'phone'=>'09170000000','line1'=>'100 Ayala Avenue','city'=>'Makati','province'=>'Metro Manila','postal_code'=>'1200','country_code'=>'PH','is_default'=>true]);
         }
 
         $categories = collect([
@@ -70,17 +70,17 @@ class DatabaseSeeder extends Seeder
         ])->mapWithKeys(fn (array $unit) => [$unit['abbreviation'] => Unit::firstOrCreate(['abbreviation'=>$unit['abbreviation']], $unit)]);
 
         $products = [
-            ['sku'=>'MAB-DRILL-001','name'=>'Cordless Drill Kit','slug'=>'cordless-drill-kit','vendor'=>'mabini-tools','category'=>'tools-hardware','unit'=>'set','price'=>3499.00,'quantity'=>20,'status'=>ProductStatus::Active],
-            ['sku'=>'MAB-HAMMER-002','name'=>'Steel Claw Hammer','slug'=>'steel-claw-hammer','vendor'=>'mabini-tools','category'=>'tools-hardware','unit'=>'pc','price'=>499.00,'quantity'=>3,'status'=>ProductStatus::Active],
-            ['sku'=>'LUN-LAMP-003','name'=>'Woven Desk Lamp','slug'=>'woven-desk-lamp','vendor'=>'luna-home','category'=>'home-lifestyle','unit'=>'pc','price'=>1299.00,'quantity'=>0,'status'=>ProductStatus::Draft],
-            ['sku'=>'LUN-BASKET-004','name'=>'Storage Basket Set','slug'=>'storage-basket-set','vendor'=>'luna-home','category'=>'home-lifestyle','unit'=>'set','price'=>899.00,'quantity'=>12,'status'=>ProductStatus::Draft],
-            ['sku'=>'HAR-NOTE-005','name'=>'Recycled Notebook Pack','slug'=>'recycled-notebook-pack','vendor'=>'harbor-office','category'=>'office-supplies','unit'=>'set','price'=>249.00,'quantity'=>0,'status'=>ProductStatus::Archived],
-            ['sku'=>'HAR-PEN-006','name'=>'Fine Point Pen Box','slug'=>'fine-point-pen-box','vendor'=>'harbor-office','category'=>'office-supplies','unit'=>'set','price'=>399.00,'quantity'=>2,'status'=>ProductStatus::Archived],
+            ['sku'=>'MAB-DRILL-001','name'=>'Cordless Drill Kit','slug'=>'cordless-drill-kit','vendor'=>'mabini-tools','category'=>'tools-hardware','unit'=>'set','price'=>3499.00,'quantity'=>20,'status'=>ProductStatus::Active,'description'=>'Cordless drill kit with variable-speed control for workshop and maintenance use.'],
+            ['sku'=>'MAB-HAMMER-002','name'=>'Steel Claw Hammer','slug'=>'steel-claw-hammer','vendor'=>'mabini-tools','category'=>'tools-hardware','unit'=>'pc','price'=>499.00,'quantity'=>3,'status'=>ProductStatus::Active,'description'=>'Steel claw hammer for general repair, assembly, and construction tasks.'],
+            ['sku'=>'LUN-LAMP-003','name'=>'Woven Desk Lamp','slug'=>'woven-desk-lamp','vendor'=>'luna-home','category'=>'home-lifestyle','unit'=>'pc','price'=>1299.00,'quantity'=>0,'status'=>ProductStatus::Draft,'description'=>'Woven desk lamp for home offices and reading spaces.'],
+            ['sku'=>'LUN-BASKET-004','name'=>'Storage Basket Set','slug'=>'storage-basket-set','vendor'=>'luna-home','category'=>'home-lifestyle','unit'=>'set','price'=>899.00,'quantity'=>12,'status'=>ProductStatus::Draft,'description'=>'Storage basket set for organizing household and office essentials.'],
+            ['sku'=>'HAR-NOTE-005','name'=>'Recycled Notebook Pack','slug'=>'recycled-notebook-pack','vendor'=>'harbor-office','category'=>'office-supplies','unit'=>'set','price'=>249.00,'quantity'=>0,'status'=>ProductStatus::Archived,'description'=>'Recycled-paper notebooks for everyday planning and note-taking.'],
+            ['sku'=>'HAR-PEN-006','name'=>'Fine Point Pen Box','slug'=>'fine-point-pen-box','vendor'=>'harbor-office','category'=>'office-supplies','unit'=>'set','price'=>399.00,'quantity'=>2,'status'=>ProductStatus::Archived,'description'=>'Fine-point pens for office, school, and inventory work.'],
         ];
         foreach ($products as $data) {
             $product = Product::firstOrCreate(['sku'=>$data['sku']], [
                 'vendor_id'=>$vendorProfiles[$data['vendor']]->id,'category_id'=>$categories[$data['category']]->id,'unit_id'=>$units[$data['unit']]->id,
-                'name'=>$data['name'],'slug'=>$data['slug'],'description'=>'Fictional demonstration product for local development.','price'=>$data['price'],'status'=>$data['status']->value,'is_featured'=>false,
+                'name'=>$data['name'],'slug'=>$data['slug'],'description'=>$data['description'],'price'=>$data['price'],'status'=>$data['status']->value,'is_featured'=>false,
             ]);
             Inventory::updateOrCreate(['product_id'=>$product->id], ['quantity'=>$data['quantity'],'reserved_quantity'=>0,'low_stock_threshold'=>5]);
         }

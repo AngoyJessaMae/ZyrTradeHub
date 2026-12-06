@@ -3,13 +3,16 @@
 namespace App\Services;
 
 use App\Enums\{ProductStatus, VendorStatus};
-use App\Models\{AuditLog, Category, Product, Role, Unit, User, VendorProfile};
+use App\Models\{Category, Product, Role, Unit, User, VendorProfile};
+use App\Notifications\MarketplaceNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class AdminMarketplaceService
 {
+    public function __construct(private readonly AuditService $audit) {}
+
     public function approveVendor(User $admin, VendorProfile $vendor): VendorProfile
     {
         return DB::transaction(function () use ($admin, $vendor) {
@@ -17,7 +20,8 @@ class AdminMarketplaceService
             if ($locked->status !== VendorStatus::Pending) $this->fail('Only pending vendor applications can be approved.', 409);
             $old = $locked->getAttributes();
             $locked->update(['status' => VendorStatus::Approved->value, 'approved_at' => now(), 'suspended_at' => null, 'suspension_reason' => null, 'application_review_reason' => null]);
-            $this->audit($admin, 'vendor.approved', $locked, $old, $locked->getAttributes());
+            $this->audit->record($admin, 'vendor.approved', $locked, 'success', ['previous_status' => $old['status'] ?? null, 'status' => $locked->status->value]);
+            $locked->user?->notify(new MarketplaceNotification('vendor.application.approved', 'Your vendor application was approved.', '/vendor/dashboard', ['vendor_id' => $locked->id]));
             return $locked;
         }, 3);
     }
@@ -29,7 +33,8 @@ class AdminMarketplaceService
             if ($locked->status !== VendorStatus::Pending) $this->fail('Only pending vendor applications can be rejected.', 409);
             $old = $locked->getAttributes();
             $locked->update(['status' => VendorStatus::Suspended->value, 'application_review_reason' => $reason, 'suspended_at' => now(), 'suspension_reason' => $reason]);
-            $this->audit($admin, 'vendor.rejected', $locked, $old, $locked->getAttributes(), $reason);
+            $this->audit->record($admin, 'vendor.rejected', $locked, 'success', ['previous_status' => $old['status'] ?? null, 'status' => $locked->status->value]);
+            $locked->user?->notify(new MarketplaceNotification('vendor.application.rejected', 'Your vendor application was not approved.', '/vendor/application', ['vendor_id' => $locked->id]));
             return $locked;
         }, 3);
     }
@@ -41,7 +46,8 @@ class AdminMarketplaceService
             if ($locked->status !== VendorStatus::Approved) $this->fail('Only approved vendors can be suspended.', 409);
             $old = $locked->getAttributes();
             $locked->update(['status' => VendorStatus::Suspended->value, 'suspended_at' => now(), 'suspension_reason' => $reason]);
-            $this->audit($admin, 'vendor.suspended', $locked, $old, $locked->getAttributes(), $reason);
+            $this->audit->record($admin, 'vendor.suspended', $locked, 'success', ['previous_status' => $old['status'] ?? null, 'status' => $locked->status->value]);
+            $locked->user?->notify(new MarketplaceNotification('vendor.suspended', 'Your vendor account status changed.', '/vendor/application', ['vendor_id' => $locked->id]));
             return $locked;
         }, 3);
     }
@@ -53,7 +59,8 @@ class AdminMarketplaceService
             if ($locked->status !== VendorStatus::Suspended) $this->fail('Only suspended vendors can be reactivated.', 409);
             $old = $locked->getAttributes();
             $locked->update(['status' => VendorStatus::Approved->value, 'approved_at' => $locked->approved_at ?: now(), 'suspended_at' => null, 'suspension_reason' => null]);
-            $this->audit($admin, 'vendor.reactivated', $locked, $old, $locked->getAttributes());
+            $this->audit->record($admin, 'vendor.reactivated', $locked, 'success', ['previous_status' => $old['status'] ?? null, 'status' => $locked->status->value]);
+            $locked->user?->notify(new MarketplaceNotification('vendor.reactivated', 'Your vendor account is active again.', '/vendor/dashboard', ['vendor_id' => $locked->id]));
             return $locked;
         }, 3);
     }
@@ -66,7 +73,7 @@ class AdminMarketplaceService
             if ($locked->id === $admin->id || $locked->hasRole('administrator')) $this->fail('Administrator accounts cannot be moderated here.', 403);
             $old = $locked->getAttributes();
             $locked->update(['status' => $status]);
-            $this->audit($admin, 'account.status_changed', $locked, $old, ['status' => $status], $reason);
+            $this->audit->record($admin, 'account.status_changed', $locked, 'success', ['previous_status' => $old['status'] ?? null, 'status' => $status]);
             return $locked;
         }, 3);
     }
@@ -78,7 +85,7 @@ class AdminMarketplaceService
             $old = $model->exists ? $model->getAttributes() : null;
             $model->fill(['parent_id' => $data['parent_id'] ?? null, 'name' => $data['name'], 'slug' => $data['slug'] ?: Str::slug($data['name']), 'description' => $data['description'] ?? null, 'is_active' => (bool) ($data['is_active'] ?? true)]);
             $model->save();
-            $this->audit($admin, $category ? 'category.updated' : 'category.created', $model, $old, $model->getAttributes());
+            $this->audit->record($admin, $category ? 'category.updated' : 'category.created', $model, 'success');
             return $model;
         }, 3);
     }
@@ -89,7 +96,7 @@ class AdminMarketplaceService
             $locked = Category::lockForUpdate()->findOrFail($category->id);
             $old = $locked->getAttributes();
             $locked->update(['is_active' => false]);
-            $this->audit($admin, 'category.archived', $locked, $old, $locked->getAttributes());
+            $this->audit->record($admin, 'category.archived', $locked);
             return $locked;
         }, 3);
     }
@@ -101,7 +108,7 @@ class AdminMarketplaceService
             $old = $model->exists ? $model->getAttributes() : null;
             $model->fill(['name' => $data['name'], 'abbreviation' => $data['abbreviation'], 'is_active' => (bool) ($data['is_active'] ?? true)]);
             $model->save();
-            $this->audit($admin, $unit ? 'unit.updated' : 'unit.created', $model, $old, $model->getAttributes());
+            $this->audit->record($admin, $unit ? 'unit.updated' : 'unit.created', $model, 'success');
             return $model;
         }, 3);
     }
@@ -112,7 +119,7 @@ class AdminMarketplaceService
             $locked = Unit::lockForUpdate()->findOrFail($unit->id);
             $old = $locked->getAttributes();
             $locked->update(['is_active' => false]);
-            $this->audit($admin, 'unit.archived', $locked, $old, $locked->getAttributes());
+            $this->audit->record($admin, 'unit.archived', $locked);
             return $locked;
         }, 3);
     }
@@ -125,14 +132,9 @@ class AdminMarketplaceService
             if ($status === ProductStatus::Active->value && ($locked->vendor?->status !== VendorStatus::Approved || ! $locked->inventory || ! $locked->category?->is_active || ! $locked->unit?->is_active)) $this->fail('A product can only be published when its vendor, category, unit, and inventory are active.');
             $old = $locked->getAttributes();
             $locked->update(['status' => $status]);
-            $this->audit($admin, 'product.moderated', $locked, $old, $locked->getAttributes(), $reason);
+            $this->audit->record($admin, 'product.moderated', $locked, 'success', ['previous_status' => $old['status'] ?? null, 'status' => $locked->status->value]);
             return $locked;
         }, 3);
-    }
-
-    private function audit(User $admin, string $action, object $model, ?array $old, array $new, ?string $reason = null): void
-    {
-        AuditLog::create(['user_id' => $admin->id, 'auditable_type' => $model::class, 'auditable_id' => $model->getKey(), 'action' => $action, 'old_values' => $old, 'new_values' => ['attributes' => $new, 'reason' => $reason], 'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(), 'created_at' => now()]);
     }
 
     private function fail(string $message, int $status = 422): never { throw new HttpResponseException(response()->json(['message' => $message, 'errors' => ['admin' => [$message]]], $status)); }

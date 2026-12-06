@@ -1,1 +1,19 @@
-@extends('layouts.app') @section('content')<div class="row justify-content-center"><div class="col-md-6"><div class="card border-0 shadow-sm rounded-4"><div class="card-body p-4"><h1 class="h4">Choose a new password</h1><form method="POST" action="{{ route('password.update') }}">@csrf<input type="hidden" name="token" value="{{ $token }}"><input class="form-control mb-3" type="email" name="email" value="{{ $email }}" required><input class="form-control mb-3" type="password" name="password" placeholder="New password" required><input class="form-control mb-3" type="password" name="password_confirmation" placeholder="Confirm password" required><button class="btn btn-primary">Reset password</button></form></div></div></div></div>@endsection
+@extends('layouts.app')
+@section('content')
+<div class="row justify-content-center">
+    <div class="col-12 col-sm-10 col-md-7 col-lg-5">
+        <section class="zyr-card p-4 p-md-5">
+            <div class="zyr-eyebrow mb-2">Account access</div>
+            <h1 class="h3 fw-bold">Choose a new password</h1>
+            <form method="POST" action="{{ route('password.update') }}" class="mt-4">
+                @csrf
+                <input type="hidden" name="token" value="{{ $token }}">
+                <x-ui.field name="email" label="Email address" type="email" :value="$email" autocomplete="email" required />
+                <x-ui.field name="password" label="New password" type="password" autocomplete="new-password" minlength="8" required />
+                <x-ui.field name="password_confirmation" label="Confirm new password" type="password" autocomplete="new-password" minlength="8" required />
+                <button class="btn btn-primary w-100" type="submit"><i data-lucide="key-round" width="17" aria-hidden="true"></i> Reset password</button>
+            </form>
+        </section>
+    </div>
+</div>
+@endsection

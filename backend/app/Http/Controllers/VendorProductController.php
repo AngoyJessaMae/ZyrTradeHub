@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ProductStatus;
 use App\Models\{Category, Product, ProductImage, Unit};
+use App\Services\AuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Storage};
 use Illuminate\Support\Str;
@@ -11,6 +12,8 @@ use Illuminate\Validation\Rule;
 
 class VendorProductController extends Controller
 {
+    public function __construct(private readonly AuditService $audit) {}
+
     private function vendor(Request $request) { return $request->user()->vendorProfile; }
     private function owned(Request $request, Product $product): Product { abort_unless($product->vendor_id === $this->vendor($request)->id, 403); return $product; }
     private function fields(Request $request, ?Product $product = null): array
@@ -52,7 +55,7 @@ class VendorProductController extends Controller
         $product=$this->owned($request,$product); $this->authorize('update',$product); $product->update($this->fields($request,$product)); return redirect()->route('vendor.products.show',$product)->with('success','Product updated.');
     }
     public function publish(Request $request, Product $product) { $product=$this->owned($request,$product); $this->authorize('update',$product); $product->update(['status'=>ProductStatus::Active]); return back()->with('success','Product published.'); }
-    public function archive(Request $request, Product $product) { $product=$this->owned($request,$product); $this->authorize('delete',$product); $product->update(['status'=>ProductStatus::Archived]); return back()->with('success','Product archived.'); }
+    public function archive(Request $request, Product $product) { $product=$this->owned($request,$product); $this->authorize('delete',$product); DB::transaction(function() use($request,$product){$locked=Product::lockForUpdate()->findOrFail($product->id);$locked->update(['status'=>ProductStatus::Archived]);$this->audit->record($request->user(),'product.archived',$locked,'success',['status'=>ProductStatus::Archived->value]);}); return back()->with('success','Product archived.'); }
     public function uploadImage(Request $request, Product $product)
     {
         $product=$this->owned($request,$product); $this->authorize('update',$product);

@@ -87,7 +87,7 @@ class AnalyticsService
 
     private function recentVendorOrders(int $vendorId): array
     {
-        return VendorOrder::with('order.customer.user')->where('vendor_id', $vendorId)->latest('created_at')->limit(8)->get()->map(fn ($order) => ['order_number' => $order->vendor_order_number, 'customer' => $order->order?->customer?->user?->name, 'status' => $order->status->value, 'payment_status' => $order->payment_status->value, 'total' => $this->money($order->grand_total), 'created_at' => $order->created_at?->timezone(self::REPORTING_TIMEZONE)->format('M j, Y g:i A')])->values()->all();
+        return VendorOrder::with('order.customer.user')->where('vendor_id', $vendorId)->latest('created_at')->limit(8)->get()->map(fn ($order) => ['id' => $order->id, 'processing_url' => route('vendor.orders.processing', $order), 'order_number' => $order->vendor_order_number, 'customer' => $order->order?->customer?->user?->name, 'status' => $order->status->value, 'payment_status' => $order->payment_status->value, 'total' => $this->money($order->grand_total), 'created_at' => $order->created_at?->timezone(self::REPORTING_TIMEZONE)->format('M j, Y g:i A')])->values()->all();
     }
 
     private function window(string $period, ?string $from, ?string $to): array

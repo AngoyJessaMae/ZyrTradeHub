@@ -96,4 +96,11 @@ class PhaseFiveVendorCatalogTest extends TestCase
         $this->actingAs($vendor)->postJson(route('vendor.inventory.adjust',$product->inventory),['type'=>'adjustment','quantity'=>-1,'reason'=>'Another correction'])->assertOk();
         $this->assertDatabaseCount('notifications',1); $this->assertDatabaseHas('notifications',['notifiable_id'=>$vendor->id]);
     }
+
+    public function test_out_of_stock_transition_creates_a_distinct_alert(): void
+    {
+        $this->roles(); $vendor=$this->vendor(); $product=$this->product($vendor,2,1);
+        $this->actingAs($vendor)->postJson(route('vendor.inventory.adjust',$product->inventory),['type'=>'adjustment','quantity'=>-2,'reason'=>'Count correction'])->assertOk();
+        $this->assertDatabaseHas('notifications',['notifiable_id'=>$vendor->id,'data->kind'=>'out_of_stock']);
+    }
 }
