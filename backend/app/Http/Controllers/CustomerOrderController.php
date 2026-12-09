@@ -13,7 +13,7 @@ class CustomerOrderController extends Controller
         abort_unless($customerId, 403);
 
         $orders = Order::query()
-            ->with(['vendorOrders.vendor'])
+            ->with(['vendorOrders.vendor', 'vendorOrders.payment'])
             ->where('customer_id', $customerId)
             ->latest('placed_at')
             ->paginate(12)

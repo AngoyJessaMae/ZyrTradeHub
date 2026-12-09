@@ -20,7 +20,7 @@ class PaymentController extends Controller
 
     public function submit(SubmitPaymentProofRequest $request, Payment $payment)
     {
-        $submission = $this->payments->submitProof($request->user(), $payment->load('vendorOrder.order.customer.user'), $request->file('proof'), $request->validated('reference_number'));
+        $submission = $this->payments->submitProof($request->user(), $payment->load('vendorOrder.order.customer.user', 'vendorOrder.payment'), $request->file('proof'), $request->validated('reference_number'));
         return response()->json(['message' => 'Payment proof submitted for vendor verification.', 'submission_id' => $submission->id], 201);
     }
 

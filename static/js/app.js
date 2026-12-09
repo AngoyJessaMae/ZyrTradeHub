@@ -1,9 +1,10 @@
-import 'bootstrap';
+import * as bootstrap from 'bootstrap';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import { Chart } from 'chart.js/auto';
 import { createIcons, icons } from 'lucide';
 
 window.Chart = Chart;
+window.bootstrap = bootstrap;
 createIcons({ icons });
 
 const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content;
@@ -113,8 +114,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     document.querySelectorAll('[data-loading-form]').forEach(form => form.addEventListener('submit', () => form.querySelector('[type="submit"]')?.classList.add('is-loading')));
     const workspaceSidebar = document.getElementById('zyrSidebar');
+    const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
+    const sidebarClose = workspaceSidebar?.querySelector('[data-sidebar-close]');
+    const sidebarOffcanvas = workspaceSidebar ? bootstrap.Offcanvas.getOrCreateInstance(workspaceSidebar) : null;
+    const syncSidebarState = (open) => sidebarToggle?.setAttribute('aria-expanded', String(open));
+    sidebarToggle?.addEventListener('click', () => {
+        if (window.matchMedia('(max-width: 991.98px)').matches) sidebarOffcanvas?.show();
+    });
+    sidebarClose?.addEventListener('click', () => sidebarOffcanvas?.hide());
+    workspaceSidebar?.addEventListener('shown.bs.offcanvas', () => syncSidebarState(true));
+    workspaceSidebar?.addEventListener('hidden.bs.offcanvas', () => syncSidebarState(false));
     workspaceSidebar?.querySelectorAll('a').forEach(link => link.addEventListener('click', () => {
-        if (window.matchMedia('(max-width: 991.98px)').matches) bootstrap.Offcanvas.getInstance(workspaceSidebar)?.hide();
+        if (window.matchMedia('(max-width: 991.98px)').matches) sidebarOffcanvas?.hide();
     }));
     document.querySelectorAll('form[data-confirm]').forEach(form => form.addEventListener('submit', event => {
         if (!window.confirm(form.dataset.confirm)) event.preventDefault();
@@ -232,6 +243,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const decision = await adminConfirm(button.textContent.trim() + '?', button.dataset.reason === '1'); if (!decision?.confirmed) return;
         button.disabled = true;
         try { await window.zyrFetch(button.dataset.url, { method: button.dataset.method || 'POST', body: decision.reason ? { reason: decision.reason } : undefined }); window.zyrToast('Action completed.'); window.location.reload(); } catch (_) { button.disabled = false; }
+    }));
+    document.querySelectorAll('[data-vendor-order-action]').forEach(button => button.addEventListener('click', async () => {
+        const decision = await adminConfirm(button.dataset.message || 'Confirm this order action?', button.dataset.body === 'collection_notes');
+        if (!decision?.confirmed) return;
+        button.disabled = true;
+        try {
+            const body = button.dataset.body === 'collection_notes' ? { collection_notes: decision.reason || '' } : undefined;
+            await window.zyrFetch(button.dataset.url, { method: 'POST', body });
+            window.zyrToast('Order updated.');
+            window.location.reload();
+        } catch (_) { button.disabled = false; }
     }));
     document.querySelectorAll('[data-admin-form]').forEach(form => form.addEventListener('submit', async event => { event.preventDefault(); try { await window.zyrForm(form); window.zyrToast('Saved.'); window.location.reload(); } catch (_) {} }));
     document.querySelectorAll('[data-account-status-select]').forEach(select => select.addEventListener('change', async () => {

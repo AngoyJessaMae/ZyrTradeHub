@@ -103,7 +103,12 @@ class CheckoutService
             if (! $product || $product->status !== ProductStatus::Active || $product->vendor?->status !== VendorStatus::Approved || ! $product->inventory) $this->fail('One or more cart products are no longer available.');
             if ($quantity < $product->minimum_order_quantity) $this->fail('Cart quantity for '.$product->name.' is below its minimum order quantity.');
             if ($quantity > $product->inventory->quantity) $this->fail('Cart quantity for '.$product->name.' exceeds current stock.');
-            $vendorId = (int) $product->vendor_id; $settings = $product->vendor->fulfillmentSettings; $methods = $settings?->fulfillment_methods ?: ['delivery', 'pickup'];
+            $vendorId = (int) $product->vendor_id;
+            $settings = $product->vendor->fulfillmentSettings;
+            $methods = $settings?->is_active ? ($settings->fulfillment_methods ?: []) : [];
+            if ($methods === []) $this->fail('Vendor '.$product->vendor->business_name.' has not configured an active fulfillment method yet.');
+            $activePayments = $product->vendor->paymentMethods->where('is_active', true);
+            if ($activePayments->isEmpty()) $this->fail('Vendor '.$product->vendor->business_name.' has not configured an active payment method yet.');
             $selection = $selectionMap->get($vendorId) ?: ['vendor_id' => $vendorId, 'fulfillment_method' => $methods[0] ?? 'delivery', 'payment_method_id' => $product->vendor->paymentMethods->where('is_active', true)->first()?->id];
             if (! $selection['payment_method_id'] || ! in_array($selection['fulfillment_method'], $methods, true)) $this->fail('Unsupported fulfillment or payment selection for '.$product->vendor->business_name.'.');
             $payment = $product->vendor->paymentMethods->firstWhere('id', (int) $selection['payment_method_id']);

@@ -38,7 +38,7 @@ class CheckoutController extends Controller
     public function success(Request $request, Order $order)
     {
         abort_unless($order->customer_id === $request->user()->customerProfile?->id, 403);
-        $order->load('vendorOrders.vendor');
+        $order->load('vendorOrders.vendor', 'vendorOrders.payment');
         return view('checkout.success', compact('order'));
     }
 }

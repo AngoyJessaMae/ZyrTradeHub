@@ -14,6 +14,19 @@ class VendorPaymentController extends Controller
 
     private function vendor(Request $request) { return $request->user()->vendorProfile; }
 
+    public function orders(Request $request)
+    {
+        $query = VendorOrder::query()
+            ->with(['order.customer.user', 'payment'])
+            ->where('vendor_id', $this->vendor($request)->id)
+            ->latest();
+
+        if ($request->filled('status')) $query->where('status', $request->string('status'));
+        if ($request->filled('payment_status')) $query->where('payment_status', $request->string('payment_status'));
+
+        return view('vendor.orders.index', ['orders' => $query->paginate(15)->withQueryString()]);
+    }
+
     public function index(Request $request)
     {
         $query = PaymentSubmission::query()->with('payment.vendorOrder.order.customer.user', 'payment.vendorOrder.vendor')->whereHas('payment.vendorOrder', fn ($q) => $q->where('vendor_id', $this->vendor($request)->id));
@@ -45,6 +58,12 @@ class VendorPaymentController extends Controller
     {
         $this->payments->advanceToProcessing($request->user(), $vendorOrder->load('vendor'));
         return response()->json(['message' => 'Vendor order moved to processing.']);
+    }
+
+    public function delivered(Request $request, VendorOrder $vendorOrder)
+    {
+        $this->payments->markDelivered($request->user(), $vendorOrder->load('vendor'));
+        return response()->json(['message' => 'Vendor order marked as delivered.']);
     }
 
     public function refund(ResolveRefundRequest $request, Payment $payment)

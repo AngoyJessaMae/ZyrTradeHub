@@ -28,6 +28,9 @@ class ManualPaymentService
             if (in_array($locked->status, [PaymentStatus::Verified, PaymentStatus::Refunded], true)) {
                 $this->fail('This payment can no longer receive proof.', 422);
             }
+            if (in_array($locked->method_type, [PaymentMethodType::CashOnDelivery->value, PaymentMethodType::CashUponPickup->value], true) && $locked->vendorOrder?->fulfillment_status !== \App\Enums\FulfillmentStatus::Delivered) {
+                $this->fail('Cash payment proof can be submitted only after the vendor marks the order as delivered.', 422);
+            }
             if ($locked->submissions()->where('status', PaymentSubmissionStatus::Pending->value)->exists()) {
                 $this->fail('A payment proof is already awaiting vendor verification.', 422);
             }
@@ -73,6 +76,7 @@ class ManualPaymentService
                 $payment->update(['status' => PaymentStatus::Pending->value, 'failure_reason' => $notes]);
             }
             $this->syncOrderPaymentState($payment);
+            $this->syncCompletionState($vendorUser, $payment->vendorOrder()->with('order')->firstOrFail());
             $this->audit->record($vendorUser, $approve ? 'payment.proof.verified' : 'payment.proof.rejected', $locked, 'success', ['payment_id' => $payment->id, 'status' => $locked->status->value]);
             $customer = $payment->vendorOrder->order->customer?->user;
             return $locked;
@@ -90,6 +94,9 @@ class ManualPaymentService
         if (! in_array($payment->method_type, [PaymentMethodType::CashOnDelivery->value, PaymentMethodType::CashUponPickup->value], true)) {
             $this->fail('Only cash on delivery or cash upon pickup payments can be collected.', 422);
         }
+        if ($payment->vendorOrder?->fulfillment_status !== \App\Enums\FulfillmentStatus::Delivered) {
+            $this->fail('Cash can be collected only after the order is marked as delivered.', 422);
+        }
         $payment = DB::transaction(function () use ($vendorUser, $payment, $notes) {
             $locked = Payment::query()->with('vendorOrder.order.customer.user')->lockForUpdate()->findOrFail($payment->id);
             if (in_array($locked->status, [PaymentStatus::Verified, PaymentStatus::Refunded], true)) {
@@ -97,10 +104,31 @@ class ManualPaymentService
             }
             $locked->update(['status' => PaymentStatus::Verified->value, 'verified_at' => now(), 'collected_at' => now(), 'collected_by' => $vendorUser->id, 'collection_notes' => $notes]);
             $this->syncOrderPaymentState($locked->fresh('vendorOrder.order'));
+            $this->syncCompletionState($vendorUser, $locked->vendorOrder()->with('order')->firstOrFail());
             $this->audit->record($vendorUser, 'payment.cash_collected', $locked, 'success', ['status' => PaymentStatus::Verified->value]);
             return $locked;
         }, 3);
         return $payment->fresh('vendorOrder.order');
+    }
+
+    public function markDelivered(User $vendorUser, VendorOrder $vendorOrder): VendorOrder
+    {
+        $this->assertVendorOwnsVendorOrder($vendorUser, $vendorOrder);
+
+        return DB::transaction(function () use ($vendorUser, $vendorOrder) {
+            $locked = VendorOrder::query()->with('payment', 'order')->lockForUpdate()->findOrFail($vendorOrder->id);
+            if ($locked->status !== OrderStatus::Processing) {
+                $this->fail('Only orders currently being processed can be marked as delivered.', 409);
+            }
+            if ($locked->fulfillment_status === \App\Enums\FulfillmentStatus::Delivered) {
+                $this->fail('This order is already marked as delivered.', 409);
+            }
+
+            $locked->update(['fulfillment_status' => \App\Enums\FulfillmentStatus::Delivered->value]);
+            $this->syncCompletionState($vendorUser, $locked->fresh(['payment', 'order']));
+            $this->audit->record($vendorUser, 'order.fulfillment_delivered', $locked, 'success', ['fulfillment_status' => \App\Enums\FulfillmentStatus::Delivered->value]);
+            return $locked->fresh(['payment', 'order']);
+        }, 3);
     }
 
     public function advanceToProcessing(User $vendorUser, VendorOrder $vendorOrder): VendorOrder
@@ -108,8 +136,9 @@ class ManualPaymentService
         $this->assertVendorOwnsVendorOrder($vendorUser, $vendorOrder);
         return DB::transaction(function () use ($vendorUser, $vendorOrder) {
             $locked = VendorOrder::query()->with('payment', 'order.customer.user')->lockForUpdate()->findOrFail($vendorOrder->id);
-            if ($locked->payment?->status !== PaymentStatus::Verified) {
-                $this->fail('Payment must be verified or collected before processing can begin.', 422);
+            $paymentIsCash = in_array($locked->payment?->method_type, [PaymentMethodType::CashOnDelivery->value, PaymentMethodType::CashUponPickup->value], true);
+            if ($locked->payment?->status !== PaymentStatus::Verified && ! $paymentIsCash) {
+                $this->fail('Payment proof must be verified before this order can be processed.', 422);
             }
             if ($locked->status !== OrderStatus::Pending) {
                 $this->fail('This vendor order cannot be moved to processing from its current state.', 409);
@@ -155,6 +184,27 @@ class ManualPaymentService
         $order->update(['payment_status' => $parentStatus, 'status' => $newStatus->value]);
         if ($newStatus !== $previousStatus) {
             $order->customer?->user?->notify(new MarketplaceNotification('order.status_changed', 'Your order is now confirmed.', '/orders/'.$order->id.'/success', ['order_id' => $order->id, 'status' => $newStatus->value]));
+        }
+    }
+
+    private function syncCompletionState(User $actor, VendorOrder $vendorOrder): void
+    {
+        $vendorOrder->loadMissing('payment', 'order.vendorOrders.payment');
+        if ($vendorOrder->fulfillment_status !== \App\Enums\FulfillmentStatus::Delivered || $vendorOrder->payment?->status !== PaymentStatus::Verified) return;
+
+        if ($vendorOrder->status !== OrderStatus::Completed) {
+            $vendorOrder->update(['status' => OrderStatus::Completed->value]);
+            $vendorOrder->statusHistories()->create(['changed_by' => $actor->id, 'status' => OrderStatus::Completed->value, 'notes' => 'Order delivered and payment verified.']);
+        }
+
+        $allVendorOrdersCompleted = ! VendorOrder::where('order_id', $vendorOrder->order_id)
+            ->where('status', '!=', OrderStatus::Completed->value)
+            ->exists();
+        if ($allVendorOrdersCompleted) {
+            $order = Order::query()->lockForUpdate()->find($vendorOrder->order_id);
+            if (! $order) return;
+            $order->update(['status' => OrderStatus::Completed->value, 'payment_status' => PaymentStatus::Verified->value, 'fulfillment_status' => \App\Enums\FulfillmentStatus::Delivered->value]);
+            $order->statusHistories()->create(['changed_by' => $actor->id, 'status' => OrderStatus::Completed->value, 'notes' => 'All vendor orders delivered and payments verified.']);
         }
     }
 

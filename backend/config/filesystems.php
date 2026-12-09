@@ -41,7 +41,9 @@ return [
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
-            'url' => env('APP_URL').'/storage',
+            // Keep local storage URLs relative so they follow the active host
+            // (127.0.0.1, Laragon virtual host, or another configured host).
+            'url' => '/storage',
             'visibility' => 'public',
             'throw' => false,
             'report' => false,

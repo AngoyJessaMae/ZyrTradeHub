@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\VendorStatus;
-use App\Models\{Category,Inventory,Order,OrderItem,Payment,PaymentSubmission,Product,Role,User,VendorOrder,VendorProfile};
+use App\Models\{Category,CustomerProfile,Inventory,Order,OrderItem,Payment,PaymentSubmission,Product,Role,Unit,User,VendorOrder,VendorProfile};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -12,7 +12,7 @@ class PhaseTwoDatabaseTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_phase_two_schema_and_demo_seed_are_available(): void
+    public function test_phase_two_schema_and_clean_development_seed_are_available(): void
     {
         $tables = [
             'roles', 'users', 'vendor_profiles', 'customer_profiles', 'addresses', 'categories', 'units',
@@ -30,27 +30,31 @@ class PhaseTwoDatabaseTest extends TestCase
 
         $this->assertSame(3, Role::count());
         $this->assertSame(1, User::where('email', 'admin@zyrtradehub.test')->count());
-        $this->assertSame(3, VendorProfile::count());
-        $this->assertSame(3, Category::count());
-        $this->assertSame(Product::count(), Inventory::count());
-        $this->assertSame(1, VendorProfile::where('status', VendorStatus::Approved)->count());
-        $this->assertSame(1, VendorProfile::where('status', VendorStatus::Pending)->count());
-        $this->assertSame(1, VendorProfile::where('status', VendorStatus::Suspended)->count());
-        $this->assertSame(2, Inventory::where('quantity', 0)->count());
-        $this->assertSame(2, Inventory::whereBetween('quantity', [1, 5])->count());
-        $this->assertSame(2, Inventory::where('quantity', '>', 5)->count());
+        $this->assertSame(0, VendorProfile::count());
+        $this->assertSame(0, CustomerProfile::count());
+        $this->assertSame(0, Product::count());
+        $this->assertSame(0, Inventory::count());
     }
 
     public function test_core_order_and_catalog_relationships_work(): void
     {
         $this->seed();
+        $vendorRole = Role::where('slug', 'vendor')->firstOrFail();
+        $customerRole = Role::where('slug', 'customer')->firstOrFail();
+        $vendorUser = User::factory()->create(['role_id' => $vendorRole->id]);
+        $customerUser = User::factory()->create(['role_id' => $customerRole->id]);
+        $vendor = VendorProfile::create(['user_id' => $vendorUser->id, 'business_name' => 'Test Vendor', 'slug' => 'test-vendor', 'status' => VendorStatus::Approved]);
+        $customer = CustomerProfile::create(['user_id' => $customerUser->id, 'customer_number' => 'CUS-TEST-001']);
+        $category = Category::create(['name' => 'Test Category', 'slug' => 'test-category']);
+        $unit = Unit::create(['name' => 'Test Unit', 'abbreviation' => 'tu']);
+        $product = Product::create(['vendor_id' => $vendor->id, 'category_id' => $category->id, 'unit_id' => $unit->id, 'sku' => 'TEST-001', 'name' => 'Test Product', 'slug' => 'test-product', 'price' => 100, 'status' => 'active']);
+        Inventory::create(['product_id' => $product->id, 'quantity' => 10, 'reserved_quantity' => 0, 'low_stock_threshold' => 2]);
         $product = Product::with(['vendor', 'category', 'unit', 'inventory'])->firstOrFail();
         $this->assertNotNull($product->vendor);
         $this->assertNotNull($product->category);
         $this->assertNotNull($product->unit);
         $this->assertSame($product->id, $product->inventory->product_id);
 
-        $customer = User::where('email', 'ana.customer@zyrtradehub.test')->firstOrFail()->customerProfile;
         $vendor = $product->vendor;
         $order = Order::create(['customer_id'=>$customer->id,'order_number'=>'ORD-TEST-0001','status'=>'pending','payment_status'=>'pending','fulfillment_status'=>'unfulfilled','subtotal'=>100,'grand_total'=>100]);
         $vendorOrder = VendorOrder::create(['order_id'=>$order->id,'vendor_id'=>$vendor->id,'vendor_order_number'=>'VORD-TEST-0001','subtotal'=>100,'grand_total'=>100]);

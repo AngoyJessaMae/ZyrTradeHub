@@ -1,5 +1,9 @@
 # ZyrTradeHub Development Progress
 
+## Manual-testing data baseline
+
+The development database now retains the administrator account, roles, and existing manually created accounts. The original seeded vendors, seeded customers, seeded products, and demonstration order were removed. DatabaseSeeder no longer recreates demonstration marketplace data.
+
 ## Phase 1 — Project Initialization
 
 Status: Complete.

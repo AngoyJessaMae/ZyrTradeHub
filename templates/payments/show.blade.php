@@ -2,6 +2,8 @@
 @section('content')
 @php
     $hasPendingProof = $payment->submissions->contains(fn ($submission) => $submission->status->value === 'pending');
+    $isCashPayment = in_array($payment->method_type, ['cash_on_delivery', 'cash_upon_pickup'], true);
+    $canSubmitProof = ! $isCashPayment || $payment->vendorOrder->fulfillment_status->value === 'delivered';
     $provider = $payment->vendorPaymentMethod?->display_provider ?? $payment->provider;
     if (str_starts_with(strtolower((string) $provider), 'fictional')) $provider = 'Manual e-wallet transfer';
 @endphp
@@ -22,15 +24,20 @@
         <section class="zyr-card p-3 p-md-4">
             <h2 class="h5 fw-bold">Submit payment proof</h2>
             <p class="small text-muted">Accepted files: JPG, PNG, WEBP, or PDF. Maximum size: 5 MB.</p>
-            @if($hasPendingProof)<div class="alert alert-info" role="status">A proof is awaiting vendor review.</div>@endif
-            <form data-payment-proof-form method="POST" enctype="multipart/form-data" action="{{ route('payments.proof.store', $payment) }}">
-                @csrf
-                <x-ui.field name="reference_number" label="Reference number" maxlength="120" autocomplete="off" />
-                <x-ui.field name="proof" label="Proof file" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required />
-                <button class="btn btn-primary" type="submit" @disabled(in_array($payment->status->value, ['verified','refunded']) || $hasPendingProof)><i data-lucide="upload" width="17" aria-hidden="true"></i> Submit proof</button>
-            </form>
-            <div class="alert alert-success d-none mt-3" data-payment-success role="status"></div>
-            <div class="alert alert-danger d-none mt-3" data-payment-error role="alert"></div>
+            @if(in_array($payment->status->value, ['verified','refunded']))
+                <div class="alert alert-success mb-0" role="status">This payment is already {{ $payment->status->value === 'verified' ? 'verified' : 'closed as refunded' }}. Additional proof cannot be submitted.</div>
+            @else
+                @if($isCashPayment && ! $canSubmitProof)<div class="alert alert-info" role="status">Because this is a cash payment, submit proof after the vendor marks the order as delivered.</div>@endif
+                @if($hasPendingProof)<div class="alert alert-info" role="status">A proof is awaiting vendor review.</div>@endif
+                <form data-payment-proof-form method="POST" enctype="multipart/form-data" action="{{ route('payments.proof.store', $payment) }}">
+                    @csrf
+                    <x-ui.field name="reference_number" label="Reference number" maxlength="120" autocomplete="off" />
+                    <x-ui.field name="proof" label="Proof file" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required />
+                    <button class="btn btn-primary" type="submit" @disabled(! $canSubmitProof || $hasPendingProof)><i data-lucide="upload" width="17" aria-hidden="true"></i> Submit proof</button>
+                </form>
+                <div class="alert alert-success d-none mt-3" data-payment-success role="status"></div>
+                <div class="alert alert-danger d-none mt-3" data-payment-error role="alert"></div>
+            @endif
         </section>
     </div>
     <aside class="col-12 col-lg-5">

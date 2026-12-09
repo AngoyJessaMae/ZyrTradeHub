@@ -116,10 +116,12 @@ Route::middleware(['auth','account.active','role:vendor','vendor.approved'])->pr
     Route::get('settings', [App\Http\Controllers\VendorSettingsController::class, 'edit'])->name('settings.edit');
     Route::put('settings', [App\Http\Controllers\VendorSettingsController::class, 'update'])->middleware('rate.limit:business_mutation')->name('settings.update');
     Route::post('settings/payment-methods', [App\Http\Controllers\VendorSettingsController::class, 'storePaymentMethod'])->middleware('rate.limit:business_mutation')->name('settings.payment-methods.store');
+    Route::get('orders', [App\Http\Controllers\VendorPaymentController::class, 'orders'])->name('orders.index');
     Route::get('payments', [App\Http\Controllers\VendorPaymentController::class, 'index'])->name('payments.index');
     Route::post('payment-submissions/{submission}/review', [App\Http\Controllers\VendorPaymentController::class, 'review'])->middleware('rate.limit:business_mutation')->name('payments.review');
     Route::get('payment-submissions/{submission}/proof', [App\Http\Controllers\VendorPaymentController::class, 'proof'])->name('payments.proof');
     Route::post('payments/{payment}/collect', [App\Http\Controllers\VendorPaymentController::class, 'collect'])->middleware('rate.limit:business_mutation')->name('payments.collect');
     Route::post('payments/{payment}/refund', [App\Http\Controllers\VendorPaymentController::class, 'refund'])->middleware('rate.limit:business_mutation')->name('payments.refund');
     Route::post('orders/{vendorOrder}/processing', [App\Http\Controllers\VendorPaymentController::class, 'processing'])->middleware('rate.limit:business_mutation')->name('orders.processing');
+    Route::post('orders/{vendorOrder}/delivered', [App\Http\Controllers\VendorPaymentController::class, 'delivered'])->middleware('rate.limit:business_mutation')->name('orders.delivered');
 });

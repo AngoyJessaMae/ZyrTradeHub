@@ -88,6 +88,7 @@ class PhaseNineManualPaymentsTest extends TestCase
         [$customer, , $vendorUser, $vendor, , $payment] = $this->setupOrder();
         $payment->vendorPaymentMethod->update(['type' => 'cash_on_delivery']);
         $payment->update(['method_type' => 'cash_on_delivery']);
+        $payment->vendorOrder->update(['fulfillment_status' => 'delivered']);
         $this->actingAs($vendorUser)->postJson(route('vendor.payments.collect', $payment), ['collection_notes' => 'Collected at delivery'])->assertOk();
         $vendorOrder = $payment->fresh('vendorOrder')->vendorOrder;
         $vendorOrder->update(['status' => OrderStatus::Cancelled->value]);

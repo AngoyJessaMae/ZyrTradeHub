@@ -10,7 +10,7 @@
 <body>
     <nav class="navbar bg-white border-bottom sticky-top" aria-label="Account navigation">
         <div class="container-fluid px-3 px-lg-4">
-            <button class="btn btn-light zyr-sidebar-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#zyrSidebar" aria-controls="zyrSidebar" aria-label="Open workspace navigation">
+            <button class="btn btn-light zyr-sidebar-toggle" type="button" data-sidebar-toggle aria-controls="zyrSidebar" aria-expanded="false" aria-label="Open workspace navigation">
                 <i data-lucide="menu" aria-hidden="true"></i>
             </button>
             <x-brand class="ms-2 ms-lg-0" />
@@ -35,7 +35,7 @@
         <aside class="zyr-sidebar offcanvas-lg offcanvas-start p-3" id="zyrSidebar" tabindex="-1" aria-labelledby="zyrSidebarLabel">
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <span class="text-white small fw-bold text-uppercase" id="zyrSidebarLabel">Workspace</span>
-                <button class="btn btn-sm btn-dark d-lg-none" type="button" data-bs-dismiss="offcanvas" aria-label="Close workspace navigation"><i data-lucide="x" width="16" aria-hidden="true"></i></button>
+                <button class="btn btn-sm btn-light d-lg-none" type="button" data-sidebar-close aria-label="Close workspace navigation"><i data-lucide="x" width="16" aria-hidden="true"></i></button>
             </div>
             <nav class="nav flex-column gap-1" aria-label="Workspace pages">
                 <a class="nav-link" href="{{ route('dashboard') }}"><i data-lucide="layout-dashboard" width="17" aria-hidden="true"></i> Overview</a>
@@ -51,11 +51,12 @@
                 @elseif(auth()->user()->hasRole('vendor') && auth()->user()->vendorProfile?->status->value === 'approved')
                     <a class="nav-link" href="{{ route('vendor.products.index') }}"><i data-lucide="package" width="17" aria-hidden="true"></i> Products</a>
                     <a class="nav-link" href="{{ route('vendor.inventory.index') }}"><i data-lucide="boxes" width="17" aria-hidden="true"></i> Inventory</a>
-                    <a class="nav-link" href="{{ route('vendor.payments.index') }}"><i data-lucide="credit-card" width="17" aria-hidden="true"></i> Payments and orders</a>
+                    <a class="nav-link" href="{{ route('vendor.orders.index') }}"><i data-lucide="shopping-bag" width="17" aria-hidden="true"></i> Orders</a>
+                    <a class="nav-link" href="{{ route('vendor.payments.index') }}"><i data-lucide="credit-card" width="17" aria-hidden="true"></i> Payment proofs</a>
                     <a class="nav-link" href="{{ route('reports.vendor') }}"><i data-lucide="chart-no-axes-combined" width="17" aria-hidden="true"></i> Reports</a>
                     <a class="nav-link" href="{{ route('vendor.settings.edit') }}"><i data-lucide="settings" width="17" aria-hidden="true"></i> Settings</a>
                 @else
-                    <a class="nav-link" href="{{ route('customer.dashboard') }}"><i data-lucide="shopping-bag" width="17" aria-hidden="true"></i> Marketplace</a>
+                    <a class="nav-link" href="{{ route('marketplace.index') }}"><i data-lucide="shopping-bag" width="17" aria-hidden="true"></i> Marketplace</a>
                     <a class="nav-link" href="{{ route('customer.orders') }}"><i data-lucide="package-check" width="17" aria-hidden="true"></i> Order tracking</a>
                     <a class="nav-link" href="{{ route('cart.index') }}"><i data-lucide="shopping-cart" width="17" aria-hidden="true"></i> Cart</a>
                 @endif
