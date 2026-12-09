@@ -170,16 +170,10 @@ The build currently succeeds. Vite may report a non-failing warning about the si
 
 ## Documentation
 
-- [Project specification](docs/PROJECT_SPEC.md)
 - [System requirements specification](docs/SRS.md)
-- [Entity relationship diagram](docs/ERD.md)
-- [API specification](docs/API.md)
 - [Security architecture](docs/SECURITY.md)
-- [Testing report](docs/TESTING.md)
 - [Testing guide](docs/TESTING_GUIDE.md)
-- [Deployment guide](docs/DEPLOYMENT.md)
-- [Design system](docs/DESIGN_SYSTEM.md)
-- [Development progress](docs/DEVELOPMENT_PROGRESS.md)
+
 
 ## Production notes
 
